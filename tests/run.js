@@ -126,6 +126,44 @@ test('hueFor fica em [0, 360) e é diferente nas pontas', function () {
   assert.notStrictEqual(G.hueFor(1, 75), G.hueFor(38, 75));
 });
 
+test('rowHue: cada letra B-I-N-G-O tem a cor do meio da sua fileira', function () {
+  assert.strictEqual(G.rowHue(1, 15, 75), G.hueFor(8, 75));   // B
+  assert.strictEqual(G.rowHue(61, 15, 75), G.hueFor(68, 75)); // O
+  var hues = [0, 1, 2, 3, 4].map(function (r) { return G.rowHue(r * 15 + 1, 15, 75); });
+  assert.strictEqual(new Set(hues).size, 5);
+});
+
+test('SAMPLE_CARD: 5x5, centro livre e cada coluna na faixa da sua letra', function () {
+  assert.strictEqual(G.SAMPLE_CARD.length, 25);
+  assert.strictEqual(G.SAMPLE_CARD[G.FREE_CELL], null);
+  G.SAMPLE_CARD.forEach(function (n, i) {
+    if (n === null) return;
+    assert.strictEqual(G.letterFor(n, 75), 'BINGO'.charAt(i % 5), 'casa ' + i + ' = ' + n);
+  });
+  var nums = G.SAMPLE_CARD.filter(function (n) { return n !== null; });
+  assert.strictEqual(new Set(nums).size, 24);
+});
+
+test('winPatterns: horizontal, vertical, diagonal e cartela cheia', function () {
+  var p = {};
+  G.winPatterns().forEach(function (x) { p[x.id] = x; });
+  assert.deepStrictEqual(Object.keys(p), ['horizontal', 'vertical', 'diagonal', 'full']);
+  assert.deepStrictEqual(p.horizontal.cells, [5, 6, 7, 8, 9]);
+  assert.deepStrictEqual(p.vertical.cells, [2, 7, 12, 17, 22]);
+  assert.deepStrictEqual(p.diagonal.cells, [0, 6, 12, 18, 24]);
+  assert.strictEqual(p.full.cells.length, 25);
+});
+
+test('numbersToMark: a casa livre do centro não precisa ser preenchida', function () {
+  var p = {};
+  G.winPatterns().forEach(function (x) { p[x.id] = x; });
+  assert.strictEqual(G.numbersToMark(p.horizontal, true), 5); // não passa pelo centro
+  assert.strictEqual(G.numbersToMark(p.vertical, true), 4);
+  assert.strictEqual(G.numbersToMark(p.diagonal, true), 4);
+  assert.strictEqual(G.numbersToMark(p.full, true), 24);
+  assert.strictEqual(G.numbersToMark(p.full, false), 25);
+});
+
 test('boardLayout cobre todos os números', function () {
   [10, 75, 90, 100, 150, 200].forEach(function (t) {
     var l = G.boardLayout(t);
@@ -142,6 +180,73 @@ test('isValidGame rejeita dados corrompidos', function () {
   assert.ok(!G.isValidGame({ totalBalls: 10, intervalSec: 5, drawn: [1, 1], bingos: [], status: 'playing' }));
   assert.ok(!G.isValidGame({ totalBalls: 10, intervalSec: 5, drawn: [11], bingos: [], status: 'playing' }));
   assert.ok(!G.isValidGame({ totalBalls: 10, intervalSec: 5, drawn: [], bingos: [], status: 'xyz' }));
+});
+
+test('parseNumbers aceita separadores variados, ignora repetidos e separa inválidos', function () {
+  var r = G.parseNumbers('7, 12 7;0 80\n33', 75);
+  assert.deepStrictEqual(r.numbers, [7, 12, 33]);
+  assert.deepStrictEqual(r.invalid, ['0', '80']);
+  assert.deepStrictEqual(G.parseNumbers('', 75).numbers, []);
+  assert.deepStrictEqual(G.parseNumbers('07', 75).numbers, [7]);
+});
+
+test('checkNumbers separa sorteados e faltantes', function () {
+  var g = G.createGame({ totalBalls: 10, intervalSec: 5 });
+  G.drawNext(g, firstRng); // 1
+  G.drawNext(g, firstRng); // 2
+  var r = G.checkNumbers(g, [2, 5, 1]);
+  assert.deepStrictEqual(r.ok, [2, 1]);
+  assert.deepStrictEqual(r.missing, [5]);
+  assert.strictEqual(r.allDrawn, false);
+  assert.strictEqual(G.checkNumbers(g, [1, 2]).allDrawn, true);
+  assert.strictEqual(G.checkNumbers(g, []).allDrawn, true);
+});
+
+test('mergeNumbers acrescenta à conferência sem repetir e separa inválidos', function () {
+  var r = G.mergeNumbers([7], '12, 7 99', 75);
+  assert.deepStrictEqual(r.numbers, [7, 12]);
+  assert.deepStrictEqual(r.repeated, [7]);
+  assert.deepStrictEqual(r.invalid, ['99']);
+  assert.deepStrictEqual(G.mergeNumbers([], '', 75).numbers, []);
+});
+
+test('cellState: atual, recentes, quase apagados e antigos', function () {
+  assert.strictEqual(G.cellState(0), 'latest');
+  assert.strictEqual(G.cellState(1), 'recent');
+  assert.strictEqual(G.cellState(3), 'recent');
+  assert.strictEqual(G.cellState(4), 'recent far');
+  assert.strictEqual(G.cellState(G.RECENT_WINDOW - 1), 'recent far');
+  assert.strictEqual(G.cellState(G.RECENT_WINDOW), 'called');
+});
+
+test('callBingo guarda a conferência quando informada', function () {
+  var g = G.createGame({ totalBalls: 10, intervalSec: 5 });
+  G.drawNext(g, firstRng);
+  var ev = G.callBingo(g, 'false', 1, G.checkNumbers(g, [1, 9]));
+  assert.deepStrictEqual(ev.checked, [1, 9]);
+  assert.deepStrictEqual(ev.missing, [9]);
+  assert.strictEqual(G.callBingo(g, 'confirmed').checked, undefined);
+});
+
+function hslLum(h, s, l) { return G.luminance(G.hslToRgb(h, s, l)); }
+
+test('hslToRgb e contraste batem com valores conhecidos', function () {
+  assert.deepStrictEqual(G.hslToRgb(0, 100, 50).map(Math.round), [1, 0, 0]);
+  assert.ok(Math.abs(G.contrastRatio(1, 0) - 21) < 1e-9);
+});
+
+// Os valores abaixo espelham as regras [data-theme="light"] de css/style.css. Mudou lá, mude aqui.
+test('tema claro: todas as combinações de cor têm contraste >= 4,5:1 (projetor)', function () {
+  var WHITE = 1, DARK_TEXT = function (h) { return hslLum(h, 70, 16); };
+  for (var h = 0; h < 360; h += 3) {
+    var ink = G.inkLightness(h);
+    [60, 70, 80, 90].forEach(function (s) {
+      assert.ok(G.contrastRatio(WHITE, hslLum(h, s, ink)) >= 4.5, 'texto branco sobre a cor, h=' + h + ' s=' + s);
+    });
+    [74, 79, 84, 86, 90].forEach(function (l) { // recente "longe", antigo e faixa
+      assert.ok(G.contrastRatio(DARK_TEXT(h), hslLum(h, 65, l)) >= 4.5, 'texto escuro sobre tom claro, h=' + h + ' l=' + l);
+    });
+  }
 });
 
 console.log('storage.js');

@@ -19,17 +19,18 @@ Não há `npm install`: o `package.json` só existe para os scripts.
 ## Mapa do código
 
 ```
-index.html            Marcação: tela de configuração, tela de jogo e <dialog>s (bingo, histórico, ajuda, confirmação)
+index.html            Marcação: tela de configuração, tela de jogo e <dialog>s (conferência, bingo, histórico, tutorial, ajuda, confirmação)
 css/style.css         Todo o visual. Cores dos números = hsl(var(--h) ...), idade do sorteio = var(--age)
 js/game.js            REGRAS do jogo. Lógica pura, sem DOM. Exporta window.BingoGame / module.exports
 js/storage.js         PERSISTÊNCIA em localStorage (prefixo "bingo3000:"). Exporta window.BingoStorage / module.exports
+js/sounds.js          EFEITOS SONOROS sintetizados (Web Audio): beep, tada, money, sad. Exporta window.BingoSounds
 js/app.js             INTERFACE: DOM, teclado, timer do automático, som/voz, histórico. IIFE, sem exports
 tests/run.js          Testes de game.js e storage.js (assert do Node, sem framework)
 docs/REQUISITOS.md    Requisitos funcionais e não funcionais, com IDs (RF-xx, RNF-xx)
 .github/workflows/pages.yml   CI: testa e publica (index.html, css/, js/) no GitHub Pages
 ```
 
-Ordem de carregamento em `index.html`: `game.js` → `storage.js` → `app.js`. O `app.js` depende dos dois globais.
+Ordem de carregamento em `index.html`: `game.js` → `storage.js` → `sounds.js` → `app.js`. O `app.js` depende dos três globais.
 
 ## Regras invioláveis
 
@@ -41,7 +42,8 @@ Ordem de carregamento em `index.html`: `game.js` → `storage.js` → `app.js`. 
 4. **Lógica nova vai para `game.js`, com teste.** `app.js` só orquestra a UI. Se algo é testável sem DOM, pertence a `game.js` (ou `storage.js`) e ganha um caso em `tests/run.js`.
 5. **Formato salvo é contrato.** Os objetos em `localStorage` (ver a seção 4 de `docs/REQUISITOS.md`) precisam continuar legíveis por versões novas. Se mudar o formato, suba `version` e trate dados antigos em `isValidGame`/no carregamento, nunca apague o histórico do usuário.
 6. **Texto da interface em português do Brasil.** O código e os identificadores ficam em inglês; os comentários podem ser em português.
-7. **Atalhos de teclado são parte do produto.** Ao adicionar ou mudar um atalho, atualize todos os quatro lugares: o mapa `SHORTCUTS` em `app.js` (e `GAME_ONLY` se depender de jogo ativo), o `<kbd>` do botão em `index.html`, a tabela do `#dlg-help` e a seção 3.6 de `docs/REQUISITOS.md`.
+7. **Áudio só original ou com licença livre, e funcionando em `file://`.** Hoje os efeitos são sintetizados com Web Audio em `js/sounds.js` (sem arquivos). Nunca use áudio de terceiros com copyright (ex.: o "Tada" do Windows) nem `fetch`/`decodeAudioData` (quebra em `file://`). Se adicionar arquivos, eles vão em `assets/sounds/` (CC0/domínio público, tocados com `new Audio()`, origem em `assets/sounds/CREDITOS.md`) e a pasta entra no `cp` do workflow de deploy. Detalhes no RNF-13.
+8. **Atalhos de teclado são parte do produto.** Ao adicionar ou mudar um atalho, atualize todos os quatro lugares: o mapa `SHORTCUTS` em `app.js` (e `GAME_ONLY` se depender de jogo ativo), o `<kbd>` do botão em `index.html`, a tabela do `#dlg-help` e a seção 3.9 de `docs/REQUISITOS.md`.
 
 ## Como as peças conversam
 
@@ -50,6 +52,8 @@ Ordem de carregamento em `index.html`: `game.js` → `storage.js` → `app.js`. 
 - **Cartela:** `buildBoard()` cria as células uma vez por jogo; `updateBoard()` só troca as classes `latest` / `recent` (idade 1..5, `RECENT_WINDOW`) / `called` e a variável `--age`. A classe só é reatribuída quando muda, senão a animação `just-called` reinicia.
 - **Automático:** `setTimeout` para o próximo sorteio, mais `requestAnimationFrame` só para desenhar a barra de progresso. Pausar guarda `remainingMs`; retomar reagenda com ele.
 - **Diálogos:** `<dialog>` nativo com `openDialog(dlg)`, que devolve uma Promise com o `returnValue`. Com um diálogo aberto, o `keydown` global ignora tudo e faz `preventDefault` no Espaço, para ninguém confirmar um bingo sem querer.
+- **BINGO:** `bingo()` abre `#dlg-check` (conferência, números em `checkNums`); ao fechar, `confirmBingo` grava `callBingo(..., check)` e abre `#dlg-bingo`, ou `falseAlarm` grava o alarme falso.
+- **Tema e faixa:** `settings.theme` vira `data-theme` no `<html>` (o script no `<head>` aplica antes de desenhar); `settings.stripPosition` vira `data-strip` em `#stage`. No tema claro, cada número leva `--ink` (de `G.inkLightness`) para o CSS usar cores com contraste garantido.
 - **Encerrar um jogo:** `endGame(status)` chama `finishGame`, depois `store.archive` (só se tiver pedras) e `store.clearCurrent`.
 
 ## Como verificar uma mudança
@@ -59,7 +63,10 @@ Ordem de carregamento em `index.html`: `game.js` → `storage.js` → `app.js`. 
 3. Abra `index.html` direto no navegador (via `file://`, não só pelo servidor) e confira no console que não há erros. Roteiro mínimo:
    - Enter para começar e Espaço algumas vezes: o número aparece grande, a célula pisca e as anteriores vão apagando;
    - `-` até 1 s, `A` para ligar o automático, `P` para pausar: a contagem para;
-   - `B` e depois Espaço: o diálogo **continua aberto**; Enter encerra o jogo;
+   - `B` abre "Conferir cartela" (com o som de fanfarra); digitar números sorteados e um não sorteado mostra ✓/✗; Espaço com o campo vazio **não** fecha nada; Enter pede confirmação extra por causa do faltante; confirmar abre o pop-up BINGO! e Enter encerra o jogo;
+   - `B` de novo num jogo novo e `Esc`: alarme falso, sem pop-up;
+   - `T` troca o tema e `L` move a faixa de anteriores; o anterior mais recente aparece maior;
+   - `G` abre o tutorial "Como ganhar";
    - recarregar a página leva à configuração; `H` mostra o jogo no histórico, e "Ver cartela" mostra a ordem do sorteio;
    - começar um jogo, sortear, recarregar: o jogo é restaurado;
    - largura de 390 px: o painel fica acima da cartela, sem sobreposição.
