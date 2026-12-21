@@ -1,0 +1,10 @@
+{
+  "name": "bingo3000",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Globo de bingo no navegador: sorteio manual ou automático, atalhos de teclado e histórico de jogos.",
+  "scripts": {
+    "test": "node tests/run.js",
+    "start": "python3 -m http.server 8000"
+  }
+}
