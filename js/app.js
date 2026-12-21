@@ -23,7 +23,7 @@
     finishedBanner: $('finished-banner'), lastList: $('last-list'), board: $('board'),
     btnNext: $('btn-next'), btnAuto: $('btn-auto'), btnPause: $('btn-pause'),
     btnSlower: $('btn-slower'), btnFaster: $('btn-faster'), intervalLabel: $('interval-label'),
-    btnUndo: $('btn-undo'), btnSound: $('btn-sound'), btnVoice: $('btn-voice'), btnBingo: $('btn-bingo'),
+    btnUndo: $('btn-undo'), btnMusic: $('btn-music'), btnSound: $('btn-sound'), btnVoice: $('btn-voice'), btnBingo: $('btn-bingo'),
     btnNew: $('btn-new'), btnHistory: $('btn-history'), btnHelp: $('btn-help'), btnFullscreen: $('btn-fullscreen'),
     btnTheme: $('btn-theme'), themeLabel: $('theme-label'), stage: $('stage'), btnStrip: $('btn-strip'),
     dlgCheck: $('dlg-check'), checkInfo: $('check-info'), checkInput: $('check-input'), checkError: $('check-error'),
@@ -44,7 +44,7 @@
 
   var settings = Object.assign(
     {
-      totalBalls: G.DEFAULTS.totalBalls, intervalSec: G.DEFAULTS.intervalSec, autoStart: false, sound: true, voice: false,
+      totalBalls: G.DEFAULTS.totalBalls, intervalSec: G.DEFAULTS.intervalSec, autoStart: false, sound: true, voice: false, music: false,
       // O tema inicial já foi decidido pelo script no <head> (settings.theme ou prefers-color-scheme).
       theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
       stripPosition: 'top'
@@ -106,6 +106,21 @@
     if (!settings.sound || !window.BingoSounds) return;
     window.BingoSounds.play(name);
   }
+
+  /**
+   * Música de fundo (RF-54): toca só com um jogo em andamento na tela e settings.music ligado.
+   * Chamado a cada render, então liga/desliga sozinha ao começar, encerrar ou sair do jogo.
+   */
+  function syncMusic() {
+    if (!window.BingoSounds) return;
+    var want = !!settings.music && isPlaying() && !el.gameView.hidden;
+    if (window.BingoSounds.isMusicOn() !== want) window.BingoSounds.music(want);
+  }
+
+  // O navegador só libera áudio depois de um gesto (clique/tecla): destrava no primeiro.
+  ['pointerdown', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function () { if (window.BingoSounds) window.BingoSounds.unlock(); }, true);
+  });
 
   function speak(text) {
     if (!settings.voice || !('speechSynthesis' in window)) return;
@@ -248,6 +263,8 @@
   function renderToggles() {
     el.btnSound.setAttribute('aria-pressed', String(!!settings.sound));
     el.btnVoice.setAttribute('aria-pressed', String(!!settings.voice));
+    el.btnMusic.setAttribute('aria-pressed', String(!!settings.music));
+    syncMusic();
   }
 
   function renderAutoStatus() {
@@ -391,6 +408,12 @@
   function toggleSound() {
     settings.sound = !settings.sound; saveSettings(); renderToggles();
     toast(settings.sound ? 'Som ligado' : 'Som desligado');
+  }
+
+  function toggleMusic() {
+    if (!window.BingoSounds) return;
+    settings.music = !settings.music; saveSettings(); renderToggles();
+    toast(settings.music ? (isPlaying() ? 'Música ligada' : 'Música ligada: toca durante o jogo') : 'Música desligada');
   }
 
   function toggleVoice() {
@@ -600,6 +623,7 @@
     el.inAuto.checked = !!settings.autoStart;
     el.setupError.hidden = true;
     el.storageHint.hidden = store.persistent;
+    syncMusic();
     el.btnStart.focus();
   }
 
@@ -874,6 +898,7 @@
     '_': function () { setInterval_(settings.intervalSec - 1); },
     's': toggleSound,
     'v': toggleVoice,
+    'm': toggleMusic,
     'n': newGame,
     'h': openHistory,
     'g': openTutorial,
@@ -932,6 +957,7 @@
   onClick(el.btnFaster, function () { setInterval_(settings.intervalSec - 1); });
   onClick(el.btnSound, toggleSound);
   onClick(el.btnVoice, toggleVoice);
+  onClick(el.btnMusic, toggleMusic);
   onClick(el.btnBingo, bingo);
   onClick(el.btnNew, newGame);
   onClick(el.btnHistory, openHistory);
