@@ -6,10 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Por padrão o workflow só lê o repositório. As permissões de publicação
+# ficam só no job de deploy, que nunca roda em pull requests.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -29,6 +29,10 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
