@@ -1,11 +1,22 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bingo 3000</title>
   <meta name="description" content="Globo de bingo no navegador: sorteio manual ou automático, atalhos de teclado e histórico de jogos.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23ffcc33'/%3E%3Ctext x='50' y='66' font-size='44' text-anchor='middle' font-family='Arial' font-weight='bold' fill='%231a1300'%3E3K%3C/text%3E%3C/svg%3E">
+  <script>
+    // Aplica o tema antes de desenhar a página, para não piscar o tema errado (RF-61).
+    (function () {
+      var t;
+      try { t = JSON.parse(localStorage.getItem('bingo3000:settings') || '{}').theme; } catch (e) { /* ignora */ }
+      if (t !== 'light' && t !== 'dark') {
+        t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -14,6 +25,8 @@
     <nav class="topnav">
       <button type="button" id="btn-new" title="Novo jogo">Novo jogo <kbd>N</kbd></button>
       <button type="button" id="btn-history" title="Jogos anteriores">Histórico <kbd>H</kbd></button>
+      <button type="button" id="btn-tutorial" title="Como ganhar no bingo">Como ganhar <kbd>G</kbd></button>
+      <button type="button" id="btn-theme" title="Alternar tema noturno/claro">Tema: <span id="theme-label">noturno</span> <kbd>T</kbd></button>
       <button type="button" id="btn-fullscreen" title="Tela cheia">Tela cheia <kbd>F</kbd></button>
       <button type="button" id="btn-help" title="Atalhos de teclado">Atalhos <kbd>?</kbd></button>
     </nav>
@@ -71,11 +84,6 @@
 
         <div class="banner" id="finished-banner" hidden>Jogo encerrado — <kbd>N</kbd> para um novo jogo</div>
 
-        <div class="last-wrap">
-          <h3>Anteriores</h3>
-          <ol class="last" id="last-list"></ol>
-        </div>
-
         <div class="controls">
           <button type="button" id="btn-next" class="primary">Próximo número <kbd>Espaço</kbd></button>
           <div class="row">
@@ -84,7 +92,7 @@
           </div>
           <div class="row interval" title="Intervalo do modo automático">
             <button type="button" id="btn-slower" aria-label="Aumentar intervalo"><kbd>+</kbd></button>
-            <span id="interval-label">5 s</span>
+            <span id="interval-label">7 s</span>
             <button type="button" id="btn-faster" aria-label="Diminuir intervalo"><kbd>−</kbd></button>
           </div>
           <div class="row">
@@ -97,20 +105,46 @@
         <button type="button" id="btn-bingo" class="bingo">BINGO! <kbd>B</kbd></button>
       </aside>
 
-      <section class="board-wrap" aria-label="Cartela com todos os números">
-        <div id="board" class="board"></div>
+      <section class="stage" id="stage" data-strip="top">
+        <div class="strip" aria-label="Últimos números sorteados">
+          <span class="strip-title">Anteriores</span>
+          <ol class="last" id="last-list"></ol>
+          <button type="button" class="strip-move" id="btn-strip" title="Mover a faixa para cima/baixo"><kbd>L</kbd></button>
+        </div>
+        <div class="board-wrap" aria-label="Cartela com todos os números">
+          <div id="board" class="board"></div>
+        </div>
       </section>
     </section>
   </main>
 
-  <!-- Bingo! -->
+  <!-- Conferência da cartela (abre ao apertar BINGO) -->
+  <dialog id="dlg-check" class="dlg-check">
+    <div class="dlg-head">
+      <h2>Conferir cartela</h2>
+      <span class="muted" id="check-info"></span>
+    </div>
+    <label class="field">
+      <span>Digite os números da cartela do jogador (Enter, Espaço ou vírgula separam) ou clique na cartela abaixo</span>
+      <input type="text" id="check-input" inputmode="numeric" autocomplete="off" placeholder="ex.: 7 12 33 48 61">
+    </label>
+    <p class="error" id="check-error" aria-live="polite"></p>
+    <ul class="check-list" id="check-list" aria-label="Números conferidos"></ul>
+    <p class="check-status" id="check-status" aria-live="polite"></p>
+    <div class="board-wrap check-board-wrap"><div id="check-board" class="board"></div></div>
+    <div class="dlg-actions">
+      <button type="button" id="check-false">Alarme falso <kbd>Esc</kbd></button>
+      <button type="button" class="primary" id="check-confirm">Confirmar bingo <kbd>Enter</kbd></button>
+    </div>
+  </dialog>
+
+  <!-- Bingo! (só depois de confirmar a conferência) -->
   <dialog id="dlg-bingo" class="dlg-bingo">
     <h2 class="bingo-title">BINGO!</h2>
     <p id="bingo-info"></p>
     <div class="dlg-actions column">
-      <button type="button" class="primary big" id="bingo-end" autofocus>Bingo confirmado — encerrar jogo <kbd>Enter</kbd></button>
-      <button type="button" id="bingo-continue">Bingo confirmado — continuar sorteando <kbd>C</kbd></button>
-      <button type="button" id="bingo-false">Alarme falso — voltar ao jogo <kbd>Esc</kbd></button>
+      <button type="button" class="primary big" id="bingo-end" autofocus>Encerrar o jogo <kbd>Enter</kbd></button>
+      <button type="button" id="bingo-continue">Continuar sorteando (próximo prêmio) <kbd>C</kbd></button>
     </div>
   </dialog>
 
@@ -128,6 +162,7 @@
       <button type="button" id="hist-back">← Voltar à lista</button>
       <h3 id="hist-detail-title"></h3>
       <p id="hist-detail-info" class="muted"></p>
+      <ul id="hist-bingos" class="hist-bingos"></ul>
       <div class="board-wrap hist-board-wrap"><div id="hist-board" class="board"></div></div>
       <h4>Ordem do sorteio</h4>
       <ol id="hist-order" class="order"></ol>
@@ -135,6 +170,26 @@
     <div id="hist-list-wrap">
       <p id="hist-empty" class="muted" hidden>Nenhum jogo salvo ainda.</p>
       <ul id="hist-list" class="hist-list"></ul>
+    </div>
+  </dialog>
+
+  <!-- Tutorial: como ganhar -->
+  <dialog id="dlg-tutorial" class="dlg-wide">
+    <div class="dlg-head">
+      <h2>Como ganhar no bingo</h2>
+      <button type="button" class="close" data-close aria-label="Fechar">✕ <kbd>Esc</kbd></button>
+    </div>
+    <p class="tutorial-intro">
+      Cada jogador marca na sua cartela os números chamados. Ganha quem completar primeiro
+      o padrão combinado para a rodada e gritar <strong>BINGO!</strong>
+    </p>
+    <div class="tutorial-grid" id="tutorial-grid"></div>
+    <div class="tutorial-free">
+      <span class="tcell free" aria-hidden="true">★<small>LIVRE</small></span>
+      <p>
+        <strong>O centro da cartela não tem número?</strong> Esse espaço <strong>LIVRE</strong> já vale como marcado:
+        <strong>não precisa preencher</strong>. Linhas, colunas e diagonais que passam pelo centro precisam de só 4 números.
+      </p>
     </div>
   </dialog>
 
@@ -147,18 +202,30 @@
     <table class="shortcuts">
       <tbody>
         <tr><td><kbd>Espaço</kbd> <kbd>→</kbd></td><td>Sortear o próximo número</td></tr>
-        <tr><td><kbd>B</kbd></td><td>BINGO! (pausa o automático)</td></tr>
+        <tr><td><kbd>B</kbd></td><td>BINGO! Abre a conferência da cartela (pausa o automático)</td></tr>
         <tr><td><kbd>A</kbd></td><td>Liga/desliga o modo automático</td></tr>
         <tr><td><kbd>P</kbd></td><td>Pausa/retoma o modo automático</td></tr>
         <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Aumenta/diminui o intervalo em 1 s</td></tr>
         <tr><td><kbd>U</kbd> <kbd>Backspace</kbd></td><td>Desfaz o último número</td></tr>
         <tr><td><kbd>S</kbd></td><td>Liga/desliga o som</td></tr>
         <tr><td><kbd>V</kbd></td><td>Liga/desliga a voz (anuncia o número)</td></tr>
+        <tr><td><kbd>G</kbd></td><td>Tutorial: como ganhar (horizontal, vertical, diagonal, cartela cheia)</td></tr>
+        <tr><td><kbd>T</kbd></td><td>Tema noturno / claro (projetor)</td></tr>
+        <tr><td><kbd>L</kbd></td><td>Últimos números em cima / embaixo da cartela</td></tr>
         <tr><td><kbd>N</kbd></td><td>Novo jogo</td></tr>
         <tr><td><kbd>H</kbd></td><td>Histórico de jogos</td></tr>
         <tr><td><kbd>F</kbd></td><td>Tela cheia</td></tr>
         <tr><td><kbd>?</kbd></td><td>Esta ajuda</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>Fecha a janela aberta</td></tr>
+      </tbody>
+    </table>
+    <h3 class="help-sub">Na conferência da cartela</h3>
+    <table class="shortcuts">
+      <tbody>
+        <tr><td><kbd>0-9</kbd> + <kbd>Enter</kbd> <kbd>Espaço</kbd> <kbd>,</kbd></td><td>Adiciona o número digitado</td></tr>
+        <tr><td><kbd>Backspace</kbd></td><td>Com o campo vazio, remove o último número</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>Com o campo vazio, confirma o bingo</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Alarme falso</td></tr>
       </tbody>
     </table>
   </dialog>
@@ -177,6 +244,7 @@
   <!-- Scripts clássicos (não módulos) para funcionar também abrindo o arquivo direto (file://) -->
   <script src="js/game.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/sounds.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

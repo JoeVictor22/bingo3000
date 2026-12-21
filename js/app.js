@@ -8,10 +8,8 @@
   var G = window.BingoGame;
   var store = window.BingoStorage.create();
 
-  /** Quantos sorteios um número continua "recente" (cor viva que vai apagando). */
-  var RECENT_WINDOW = 6;
-  /** Quantos números anteriores aparecem na lista lateral. */
-  var LAST_LIST_SIZE = 12;
+  /** Quantos números anteriores aparecem na faixa (RF-27). */
+  var LAST_LIST_SIZE = 10;
 
   var $ = function (id) { return document.getElementById(id); };
   var el = {
@@ -27,22 +25,34 @@
     btnSlower: $('btn-slower'), btnFaster: $('btn-faster'), intervalLabel: $('interval-label'),
     btnUndo: $('btn-undo'), btnSound: $('btn-sound'), btnVoice: $('btn-voice'), btnBingo: $('btn-bingo'),
     btnNew: $('btn-new'), btnHistory: $('btn-history'), btnHelp: $('btn-help'), btnFullscreen: $('btn-fullscreen'),
+    btnTheme: $('btn-theme'), themeLabel: $('theme-label'), stage: $('stage'), btnStrip: $('btn-strip'),
+    dlgCheck: $('dlg-check'), checkInfo: $('check-info'), checkInput: $('check-input'), checkError: $('check-error'),
+    checkList: $('check-list'), checkStatus: $('check-status'), checkBoard: $('check-board'),
+    checkFalse: $('check-false'), checkConfirm: $('check-confirm'),
     dlgBingo: $('dlg-bingo'), bingoInfo: $('bingo-info'),
-    bingoEnd: $('bingo-end'), bingoContinue: $('bingo-continue'), bingoFalse: $('bingo-false'),
+    bingoEnd: $('bingo-end'), bingoContinue: $('bingo-continue'), histBingos: $('hist-bingos'),
     dlgHistory: $('dlg-history'), histList: $('hist-list'), histEmpty: $('hist-empty'),
     histListWrap: $('hist-list-wrap'), histDetail: $('hist-detail'), histBack: $('hist-back'),
     histDetailTitle: $('hist-detail-title'), histDetailInfo: $('hist-detail-info'),
     histBoard: $('hist-board'), histOrder: $('hist-order'),
     histExport: $('hist-export'), histClear: $('hist-clear'),
     dlgHelp: $('dlg-help'),
+    btnTutorial: $('btn-tutorial'), dlgTutorial: $('dlg-tutorial'), tutorialGrid: $('tutorial-grid'),
     dlgConfirm: $('dlg-confirm'), confirmMsg: $('confirm-msg'), confirmOk: $('confirm-ok'), confirmCancel: $('confirm-cancel'),
     toast: $('toast')
   };
 
   var settings = Object.assign(
-    { totalBalls: G.DEFAULTS.totalBalls, intervalSec: G.DEFAULTS.intervalSec, autoStart: false, sound: true, voice: false },
+    {
+      totalBalls: G.DEFAULTS.totalBalls, intervalSec: G.DEFAULTS.intervalSec, autoStart: false, sound: true, voice: false,
+      // O tema inicial já foi decidido pelo script no <head> (settings.theme ou prefers-color-scheme).
+      theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
+      stripPosition: 'top'
+    },
     store.loadSettings()
   );
+  if (settings.theme !== 'light' && settings.theme !== 'dark') settings.theme = 'dark';
+  if (settings.stripPosition !== 'bottom') settings.stripPosition = 'top';
 
   var game = null;
   /** mode: 'off' | 'running' | 'paused' */
@@ -91,24 +101,10 @@
 
   // ------------------------------------------------------------------ som e voz
 
-  var audioCtx = null;
-  function beep() {
-    if (!settings.sound) return;
-    try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      var t = audioCtx.currentTime;
-      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(660, t);
-      o.frequency.exponentialRampToValueAtTime(990, t + 0.12);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-      o.connect(g);
-      g.connect(audioCtx.destination);
-      o.start(t);
-      o.stop(t + 0.4);
-    } catch (e) { /* sem áudio: ignora */ }
+  /** Toca um efeito de sounds.js (beep, tada, money, sad), se o som estiver ligado (RF-53). */
+  function sound(name) {
+    if (!settings.sound || !window.BingoSounds) return;
+    window.BingoSounds.play(name);
   }
 
   function speak(text) {
@@ -123,6 +119,16 @@
 
   // ------------------------------------------------------------------ cartela
 
+  /** Luminosidade de "tinta" do matiz no tema claro (contraste >= 4,5:1 com branco). Em cache. */
+  var inkCache = {};
+  function ink(h) {
+    if (!(h in inkCache)) inkCache[h] = G.inkLightness(h);
+    return inkCache[h] + '%';
+  }
+
+  /** Estilo inline com a cor de um número: matiz e tinta do tema claro. */
+  function colorStyle(h) { return '--h:' + h + ';--ink:' + ink(h); }
+
   /** Monta a grade de números em `container`. Retorna array indexado pelo número. */
   function buildBoard(container, total) {
     var layout = G.boardLayout(total);
@@ -135,7 +141,9 @@
     function addCell(n) {
       var c = document.createElement('div');
       c.className = 'cell';
-      c.style.setProperty('--h', G.hueFor(n, total));
+      var h = G.hueFor(n, total);
+      c.style.setProperty('--h', h);
+      c.style.setProperty('--ink', ink(h));
       c.innerHTML = '<span class="n">' + n + '</span>';
       frag.appendChild(c);
       cells[n] = c;
@@ -146,6 +154,9 @@
         var lab = document.createElement('div');
         lab.className = 'cell label';
         lab.textContent = 'BINGO'.charAt(r);
+        var rh = G.rowHue(r * layout.cols + 1, layout.cols, total);
+        lab.style.setProperty('--h', rh);
+        lab.style.setProperty('--ink', ink(rh));
         frag.appendChild(lab);
         for (var k = 1; k <= layout.cols; k++) addCell(r * layout.cols + k);
       }
@@ -169,7 +180,7 @@
         c.style.removeProperty('--age');
       } else {
         var age = last - i;
-        cls = 'cell ' + (age === 0 ? 'latest' : age < RECENT_WINDOW ? 'recent' : 'called');
+        cls = 'cell ' + G.cellState(age);
         c.style.setProperty('--age', age);
       }
       // Só troca a classe se mudou: assim a animação de "acabou de sair" não reinicia à toa.
@@ -192,6 +203,7 @@
     } else {
       el.current.classList.remove('empty');
       el.current.style.setProperty('--h', G.hueFor(n, total));
+      el.current.style.setProperty('--ink', ink(G.hueFor(n, total)));
       el.currentNum.textContent = n;
       el.currentLetter.textContent = G.letterFor(n, total);
     }
@@ -208,7 +220,9 @@
     // lista de anteriores (sem o atual)
     var prev = game.drawn.slice(Math.max(0, game.drawn.length - 1 - LAST_LIST_SIZE), game.drawn.length - 1).reverse();
     el.lastList.innerHTML = prev.map(function (x, idx) {
-      return '<li class="chip" style="--h:' + G.hueFor(x, total) + ';--age:' + (idx + 1) + '">' + label(x, total) + '</li>';
+      // O anterior mais recente ganha destaque (maior e com contorno), para quem perdeu a última chamada.
+      return '<li class="chip' + (idx === 0 ? ' prev-latest' : '') + '" style="' + colorStyle(G.hueFor(x, total)) + ';--age:' + (idx + 1) + '"' +
+        (idx === 0 ? ' title="Número anterior"' : '') + '>' + label(x, total) + '</li>';
     }).join('');
 
     updateBoard(boardCells, game);
@@ -331,7 +345,7 @@
       return null;
     }
     persistGame();
-    beep();
+    sound('beep');
     speak(label(n, game.totalBalls).replace(' ', ', '));
     if (G.isExhausted(game)) {
       auto.mode = 'off';
@@ -396,28 +410,148 @@
 
   // ------------------------------------------------------------------ BINGO
 
+  /** Números digitados na conferência em andamento (RF-35). */
+  var checkNums = [];
+  var checkCells = [];
+
   function bingo() {
-    if (!isPlaying() || game.drawn.length === 0) return;
+    if (!isPlaying() || game.drawn.length === 0 || anyDialogOpen()) return;
     if (auto.mode === 'running') pauseAuto();
     var n = G.lastNumber(game);
-    el.bingoInfo.textContent = 'Na pedra nº ' + game.drawn.length + ' (última: ' + label(n, game.totalBalls) + '). Confira a cartela do jogador.';
+    checkNums = [];
+    el.checkInfo.textContent = 'Pedra nº ' + game.drawn.length + ' · última: ' + label(n, game.totalBalls);
+    el.checkInput.value = '';
+    el.checkError.textContent = '';
+    checkCells = buildBoard(el.checkBoard, game.totalBalls);
+    game.drawn.forEach(function (x) { checkCells[x].classList.add('past'); });
+    renderCheck();
+    sound('tada');
     speak('Bingo!');
+    var done = openDialog(el.dlgCheck);
+    el.checkInput.focus();
+    done.then(function (choice) {
+      var result = G.checkNumbers(game, checkNums);
+      if (choice === 'confirm') confirmBingo(result);
+      else falseAlarm(result);
+    });
+  }
+
+  function renderCheck() {
+    var r = G.checkNumbers(game, checkNums);
+    var drawn = {};
+    r.ok.forEach(function (x) { drawn[x] = true; });
+    el.checkList.innerHTML = checkNums.map(function (x) {
+      var ok = !!drawn[x];
+      return '<li class="check-item ' + (ok ? 'ok' : 'missing') + '" style="' + colorStyle(G.hueFor(x, game.totalBalls)) + '">' +
+        '<span class="mark" aria-hidden="true">' + (ok ? '✓' : '✗') + '</span>' +
+        '<strong>' + label(x, game.totalBalls) + '</strong>' +
+        '<span class="why">' + (ok ? 'sorteado' : 'não sorteado') + '</span>' +
+        '<button type="button" class="rm" data-rm="' + x + '" aria-label="Remover ' + x + '">✕</button></li>';
+    }).join('');
+    for (var x = 1; x <= game.totalBalls; x++) {
+      checkCells[x].classList.toggle('checked', checkNums.indexOf(x) >= 0);
+    }
+    var all = checkNums.length > 0 && r.allDrawn;
+    if (!checkNums.length) el.checkStatus.textContent = 'Nenhum número conferido. Dá para confirmar assim mesmo (conferência manual).';
+    else if (all) el.checkStatus.textContent = 'Tudo certo! ' + r.ok.length + ' de ' + checkNums.length + ' sorteados.';
+    else el.checkStatus.textContent = r.ok.length + ' de ' + checkNums.length + ' sorteados · faltam: ' +
+      r.missing.map(function (m) { return label(m, game.totalBalls); }).join(', ');
+    el.checkStatus.className = 'check-status' + (all ? ' all' : r.missing.length ? ' bad' : '');
+    // A ação principal acompanha o resultado (RF-36).
+    var bad = r.missing.length > 0;
+    el.checkConfirm.classList.toggle('primary', !bad);
+    el.checkFalse.classList.toggle('primary', bad);
+  }
+
+  function addCheckText(text) {
+    var r = G.mergeNumbers(checkNums, text, game.totalBalls);
+    checkNums = r.numbers;
+    var msgs = [];
+    if (r.invalid.length) msgs.push('Fora de 1 a ' + game.totalBalls + ': ' + r.invalid.join(', ') + '.');
+    if (r.repeated.length) msgs.push('Já na lista: ' + r.repeated.join(', ') + '.');
+    el.checkError.textContent = msgs.join(' ');
+    renderCheck();
+  }
+
+  function toggleCheckNumber(n) {
+    var i = checkNums.indexOf(n);
+    if (i >= 0) checkNums.splice(i, 1); else checkNums.push(n);
+    el.checkError.textContent = '';
+    renderCheck();
+  }
+
+  function tryConfirmCheck() {
+    var r = G.checkNumbers(game, checkNums);
+    if (!r.missing.length) { el.dlgCheck.close('confirm'); return; }
+    confirmDialog('Faltam ' + r.missing.length + ' número(s) que não foram sorteados. Confirmar o bingo mesmo assim?')
+      .then(function (ok) {
+        if (ok) el.dlgCheck.close('confirm');
+        else el.checkInput.focus();
+      });
+  }
+
+  el.checkInput.addEventListener('keydown', function (e) {
+    var k = e.key;
+    var empty = el.checkInput.value.trim() === '';
+    if (k === 'Enter' || k === ' ' || k === ',') {
+      e.preventDefault();
+      if (empty) { if (k === 'Enter') tryConfirmCheck(); return; }
+      addCheckText(el.checkInput.value);
+      el.checkInput.value = '';
+    } else if (k === 'Backspace' && empty && checkNums.length) {
+      e.preventDefault();
+      checkNums.pop();
+      renderCheck();
+    }
+  });
+  // Colar uma lista inteira ("7 12 33") também funciona.
+  el.checkInput.addEventListener('input', function () {
+    var v = el.checkInput.value;
+    if (/[^0-9]/.test(v)) {
+      var tail = /[0-9]$/.test(v) ? v.match(/[0-9]+$/)[0] : '';
+      addCheckText(v.slice(0, v.length - tail.length));
+      el.checkInput.value = tail;
+    }
+  });
+  el.checkList.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-rm]');
+    if (b) { toggleCheckNumber(Number(b.dataset.rm)); el.checkInput.focus(); }
+  });
+  el.checkBoard.addEventListener('click', function (e) {
+    var c = e.target.closest('.cell');
+    if (!c || c.classList.contains('label')) return;
+    var n = checkCells.indexOf(c);
+    if (n > 0) toggleCheckNumber(n);
+    el.checkInput.focus();
+  });
+  el.checkConfirm.addEventListener('click', tryConfirmCheck);
+  el.checkFalse.addEventListener('click', function () { el.dlgCheck.close('false'); });
+
+  function confirmBingo(result) {
+    G.callBingo(game, 'confirmed', null, result);
+    persistGame();
+    sound('money');
+    var n = G.lastNumber(game);
+    el.bingoInfo.textContent = 'Na pedra nº ' + game.drawn.length + ' (última: ' + label(n, game.totalBalls) + ')' +
+      (result.checked.length ? ' · ' + result.checked.length + ' números conferidos.' : '.');
+    render();
     openDialog(el.dlgBingo).then(function (choice) {
       if (choice === 'end') {
-        G.callBingo(game, 'confirmed');
         endGame('finished');
         toast('Bingo confirmado! Jogo salvo no histórico.');
-      } else if (choice === 'continue') {
-        G.callBingo(game, 'confirmed');
-        persistGame();
-        toast('Bingo registrado. ' + (auto.mode === 'paused' ? 'P para retomar o automático.' : 'Espaço para continuar.'));
       } else {
-        G.callBingo(game, 'false');
-        persistGame();
-        toast('Alarme falso registrado. ' + (auto.mode === 'paused' ? 'P para retomar.' : ''));
+        toast('Bingo registrado. ' + (auto.mode === 'paused' ? 'P para retomar o automático.' : 'Espaço para continuar.'));
       }
       render();
     });
+  }
+
+  function falseAlarm(result) {
+    G.callBingo(game, 'false', null, result);
+    persistGame();
+    sound('sad');
+    toast('Alarme falso registrado.' + (auto.mode === 'paused' ? ' P para retomar.' : ''));
+    render();
   }
 
   function endGame(status) {
@@ -427,6 +561,33 @@
     if (game.drawn.length > 0) store.archive(game);
     store.clearCurrent();
     render();
+  }
+
+  // ------------------------------------------------------------------ tema e faixa
+
+  var THEME_LABEL = { dark: 'noturno', light: 'claro' };
+
+  function applyTheme() {
+    document.documentElement.setAttribute('data-theme', settings.theme);
+    el.themeLabel.textContent = THEME_LABEL[settings.theme];
+  }
+
+  function toggleTheme() {
+    settings.theme = settings.theme === 'dark' ? 'light' : 'dark';
+    saveSettings();
+    applyTheme();
+    toast('Tema ' + THEME_LABEL[settings.theme] + (settings.theme === 'light' ? ' (projetor)' : ''));
+  }
+
+  function applyStrip() {
+    el.stage.setAttribute('data-strip', settings.stripPosition);
+  }
+
+  function toggleStrip() {
+    settings.stripPosition = settings.stripPosition === 'top' ? 'bottom' : 'top';
+    saveSettings();
+    applyStrip();
+    toast('Últimos números ' + (settings.stripPosition === 'top' ? 'em cima' : 'embaixo') + ' da cartela');
   }
 
   // ------------------------------------------------------------------ telas
@@ -511,11 +672,9 @@
 
   el.bingoEnd.addEventListener('click', function () { el.dlgBingo.close('end'); });
   el.bingoContinue.addEventListener('click', function () { el.dlgBingo.close('continue'); });
-  el.bingoFalse.addEventListener('click', function () { el.dlgBingo.close('false'); });
   el.dlgBingo.addEventListener('keydown', function (e) {
     var k = e.key.toLowerCase();
     if (k === 'c') { e.preventDefault(); el.dlgBingo.close('continue'); }
-    else if (k === 'x') { e.preventDefault(); el.dlgBingo.close('false'); }
   });
 
   el.confirmOk.addEventListener('click', function () { el.dlgConfirm.close('ok'); });
@@ -525,7 +684,8 @@
   Array.prototype.forEach.call(document.querySelectorAll('dialog'), function (dlg) {
     dlg.addEventListener('click', function (e) {
       if (e.target.closest('[data-close]')) { dlg.close(); return; }
-      if (e.target !== dlg || dlg === el.dlgBingo) return;
+      // Bingo e conferência não fecham com clique fora: seria um alarme falso por acidente.
+      if (e.target !== dlg || dlg === el.dlgBingo || dlg === el.dlgCheck) return;
       var r = dlg.getBoundingClientRect(); // clique no fundo escuro (fora da caixa)
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
     });
@@ -587,6 +747,21 @@
       (g.endedAt ? ' · duração ' + fmtDuration(g.endedAt - g.startedAt) : '') +
       (bingos.length ? ' · ' + bingos.join(', ') : '');
 
+    // Conferências dos bingos (RF-38); jogos da v1.0 não têm `checked`.
+    el.histBingos.innerHTML = g.bingos.map(function (b) {
+      var head = (b.outcome === 'confirmed' ? '✓ Bingo confirmado' : '✗ Alarme falso') + ' na pedra nº ' + b.atBall;
+      if (!b.checked) return '<li class="' + b.outcome + '"><strong>' + head + '</strong></li>';
+      var miss = {};
+      (b.missing || []).forEach(function (m) { miss[m] = true; });
+      var nums = b.checked.map(function (x) {
+        return '<span class="chip mini' + (miss[x] ? ' miss' : '') + '" style="' + colorStyle(G.hueFor(x, g.totalBalls)) + ';--age:0"' +
+          ' title="' + (miss[x] ? 'não sorteado' : 'sorteado') + '">' + (miss[x] ? '✗ ' : '') + x + '</span>';
+      }).join('');
+      return '<li class="' + b.outcome + '"><strong>' + head + '</strong> · ' +
+        (b.checked.length ? b.checked.length + ' conferidos' + (b.missing && b.missing.length ? ', ' + b.missing.length + ' faltando' : '') : 'sem números conferidos') +
+        (nums ? '<div class="hist-check">' + nums + '</div>' : '') + '</li>';
+    }).join('');
+
     var cells = buildBoard(el.histBoard, g.totalBalls);
     var order = {};
     g.drawn.forEach(function (n, i) { order[n] = i + 1; });
@@ -599,7 +774,7 @@
     var bingoAt = {};
     g.bingos.forEach(function (b) { if (b.outcome === 'confirmed') bingoAt[b.atBall] = true; });
     el.histOrder.innerHTML = g.drawn.map(function (n, i) {
-      return '<li class="chip' + (bingoAt[i + 1] ? ' bingo-mark' : '') + '" style="--h:' + G.hueFor(n, g.totalBalls) +
+      return '<li class="chip' + (bingoAt[i + 1] ? ' bingo-mark' : '') + '" style="' + colorStyle(G.hueFor(n, g.totalBalls)) +
         ';--age:0" title="' + (i + 1) + 'º">' + label(n, g.totalBalls) + '</li>';
     }).join('');
   }
@@ -633,6 +808,58 @@
     openDialog(el.dlgHelp);
   }
 
+  // ------------------------------------------------------------------ tutorial "como ganhar"
+
+  /** Monta uma mini cartela 5x5 de exemplo com o padrão destacado. */
+  function tutorialCard(pattern) {
+    var fig = document.createElement('figure');
+    fig.className = 'tutorial-item';
+    var card = document.createElement('div');
+    card.className = 'tcard';
+    card.setAttribute('aria-hidden', 'true');
+    'BINGO'.split('').forEach(function (letter, c) {
+      var h = document.createElement('span');
+      h.className = 'tcell head';
+      h.textContent = letter;
+      h.setAttribute('style', colorStyle(G.rowHue(c * 15 + 1, 15, 75)));
+      card.appendChild(h);
+    });
+    G.SAMPLE_CARD.forEach(function (n, i) {
+      var cell = document.createElement('span');
+      var marked = pattern.cells.indexOf(i) >= 0;
+      cell.className = 'tcell' + (n === null ? ' free' : '') + (marked ? ' marked' : '');
+      if (n === null) cell.innerHTML = '★<small>LIVRE</small>';
+      else {
+        cell.textContent = n;
+        cell.setAttribute('style', colorStyle(G.hueFor(n, 75)));
+      }
+      card.appendChild(cell);
+    });
+    var cap = document.createElement('figcaption');
+    var need = G.numbersToMark(pattern, true);
+    var usesFree = need < pattern.cells.length;
+    cap.innerHTML = '<strong>' + pattern.title + '</strong><span>' + pattern.text + '</span>' +
+      '<span class="tutorial-count">' + (usesFree
+        ? 'Marque <b>' + need + ' números</b> + o LIVRE'
+        : 'Marque <b>' + need + ' números</b>') + '</span>';
+    fig.appendChild(card);
+    fig.appendChild(cap);
+    return fig;
+  }
+
+  function openTutorial() {
+    if (anyDialogOpen()) return;
+    if (!el.tutorialGrid.childElementCount) {
+      var frag = document.createDocumentFragment();
+      G.winPatterns().forEach(function (p) { frag.appendChild(tutorialCard(p)); });
+      el.tutorialGrid.appendChild(frag);
+    }
+    // O automático não sorteia escondido atrás do tutorial.
+    var wasRunning = auto.mode === 'running';
+    if (wasRunning) pauseAuto();
+    openDialog(el.dlgTutorial).then(function () { if (wasRunning) resumeAuto(); });
+  }
+
   // ------------------------------------------------------------------ teclado
 
   var SHORTCUTS = {
@@ -649,6 +876,9 @@
     'v': toggleVoice,
     'n': newGame,
     'h': openHistory,
+    'g': openTutorial,
+    't': toggleTheme,
+    'l': toggleStrip,
     'f': toggleFullscreen,
     '?': openHelp
   };
@@ -665,7 +895,9 @@
     }
 
     var t = e.target;
-    var typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    // Checkbox não é "digitação": T e L continuam valendo com ele focado.
+    var typing = t && ((t.tagName === 'INPUT' && t.type !== 'checkbox') ||
+      t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     if (typing) {
       if (e.key === 'Escape') t.blur();
       return;
@@ -704,6 +936,10 @@
   onClick(el.btnNew, newGame);
   onClick(el.btnHistory, openHistory);
   onClick(el.btnHelp, openHelp);
+  onClick(el.btnTutorial, openTutorial);
+  onClick(el.btnTheme, toggleTheme);
+  onClick(el.btnStrip, toggleStrip);
+
   onClick(el.btnFullscreen, toggleFullscreen);
   el.setupForm.addEventListener('submit', startGame);
   Array.prototype.forEach.call(document.querySelectorAll('[data-balls]'), function (b) {
@@ -712,6 +948,8 @@
 
   // ------------------------------------------------------------------ início
 
+  applyTheme();
+  applyStrip();
   var saved = store.loadCurrent();
   if (saved && saved.status === 'playing') {
     game = saved;

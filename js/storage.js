@@ -2,7 +2,7 @@
  * Bingo 3000 — persistência no cliente (localStorage).
  *
  * Chaves (prefixo "bingo3000:"):
- *   settings  -> { totalBalls, intervalSec, autoStart, sound, voice }
+ *   settings  -> { totalBalls, intervalSec, autoStart, sound, voice, theme, stripPosition }
  *   current   -> jogo em andamento (formato de BingoGame.createGame)
  *   history   -> array de jogos encerrados, mais recente primeiro
  *
