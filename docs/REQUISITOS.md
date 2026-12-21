@@ -116,7 +116,7 @@ O Bingo 3000 substitui o globo físico de bingo. Quem conduz o jogo (o "locutor"
 | RF-45 | Excluir um jogo ou limpar o histórico. | Limpar tudo pede confirmação. | ✅ |
 | RF-46 | Exportar os dados. | "Exportar JSON" baixa configurações, jogo atual e histórico. | ✅ |
 
-### 3.6 Sons do BINGO
+### 3.6 Sons e música
 
 | ID | Requisito | Critério de aceite | Status |
 |---|---|---|---|
@@ -124,6 +124,8 @@ O Bingo 3000 substitui o globo físico de bingo. Quem conduz o jogo (o "locutor"
 | RF-51 | Som de **dinheiro** ao confirmar o bingo. | Um som de caixa registradora ou moedas ("ka-ching!") toca quando o bingo é confirmado, junto com o pop-up do RF-37. | ✅ |
 | RF-52 | Som de **plateia triste** no alarme falso. | Um "aaaww" de plateia decepcionada toca quando o locutor escolhe "Alarme falso". | ✅ |
 | RF-53 | Os sons respeitam o controle de som. | Com o som desligado (tecla **S**) nenhum toca. Um som novo interrompe o anterior, o volume é parecido com o do bipe de sorteio e nenhum passa de ~3 s. | ✅ |
+| RF-54 | **Música de fundo** durante o jogo. | Composição original em loop (sintetizada, ver RNF-13), animada e em volume baixo. Toca enquanto há um jogo em andamento na tela; para ao encerrar o jogo ou voltar à configuração e recomeça no jogo seguinte. Abaixa sozinha enquanto um efeito (bipe, fanfarra, moedas, plateia) toca. | ✅ |
+| RF-55 | Ligar/desligar a música. | Botão **Música** no painel e tecla **M**. Vem **desligada** na primeira visita; a escolha fica salva (`settings.music`). É independente do controle de som (RF-53). Se o navegador bloquear áudio sem interação, a música começa no primeiro clique ou tecla. | ✅ |
 
 ### 3.7 Aparência e projetor
 
@@ -153,6 +155,7 @@ O Bingo 3000 substitui o globo físico de bingo. Quem conduz o jogo (o "locutor"
 | `+` / `−` | Intervalo ±1 s |
 | `U` / `Backspace` | Desfazer |
 | `S` / `V` | Som / voz |
+| `M` | Música de fundo *(v1.1)* |
 | `T` | Alterna tema noturno/claro *(v1.1)* |
 | `L` | Faixa de últimos números em cima/embaixo *(v1.1)* |
 | `N` | Novo jogo |
@@ -172,6 +175,7 @@ Teclas no pop-up **BINGO!** *(v1.1)*: `Enter` encerra o jogo; `C` continua sorte
 ```jsonc
 // bingo3000:settings
 { "totalBalls": 75, "intervalSec": 7, "autoStart": false, "sound": true, "voice": false,
+  "music": false,             // v1.1: música de fundo
   "theme": "light",          // v1.1: "dark" | "light"
   "stripPosition": "top" }   // v1.1: "top" | "bottom"
 
