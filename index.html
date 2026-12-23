@@ -136,8 +136,29 @@
     <p class="check-status" id="check-status" aria-live="polite"></p>
     <div class="board-wrap check-board-wrap"><div id="check-board" class="board"></div></div>
     <div class="dlg-actions">
+      <button type="button" id="check-tie" class="push-left" title="Mais de uma pessoa fez bingo? Sorteia uma pedra para cada">Desempate <kbd>D</kbd></button>
       <button type="button" id="check-false">Alarme falso <kbd>Esc</kbd></button>
       <button type="button" class="primary" id="check-confirm">Confirmar bingo <kbd>Enter</kbd></button>
+    </div>
+  </dialog>
+
+  <!-- Desempate (abre pela conferência; não altera o jogo) -->
+  <dialog id="dlg-tie" class="dlg-tie">
+    <div class="dlg-head">
+      <h2>Desempate</h2>
+      <span class="muted" id="tie-info"></span>
+    </div>
+    <label class="field" id="tie-field">
+      <span>Nome de quem empatou (Enter ou vírgula adiciona)</span>
+      <input type="text" id="tie-input" autocomplete="off" placeholder="ex.: Maria Silva">
+    </label>
+    <p class="error" id="tie-error" aria-live="polite"></p>
+    <ul class="tie-list" id="tie-list" aria-label="Pessoas empatadas"></ul>
+    <p class="check-status" id="tie-status" aria-live="polite"></p>
+    <div class="dlg-actions">
+      <button type="button" id="tie-again" class="push-left">Novo desempate</button>
+      <button type="button" id="tie-close" data-close>Voltar à conferência <kbd>Esc</kbd></button>
+      <button type="button" class="primary" id="tie-draw">Sortear pedras <kbd>Enter</kbd></button>
     </div>
   </dialog>
 
@@ -229,7 +250,17 @@
         <tr><td><kbd>0-9</kbd> + <kbd>Enter</kbd> <kbd>Espaço</kbd> <kbd>,</kbd></td><td>Adiciona o número digitado</td></tr>
         <tr><td><kbd>Backspace</kbd></td><td>Com o campo vazio, remove o último número</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>Com o campo vazio, confirma o bingo</td></tr>
+        <tr><td><kbd>D</kbd></td><td>Desempate: sorteia uma pedra por pessoa, a maior vence</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>Alarme falso</td></tr>
+      </tbody>
+    </table>
+    <h3 class="help-sub">No desempate</h3>
+    <table class="shortcuts">
+      <tbody>
+        <tr><td><kbd>Enter</kbd> <kbd>,</kbd></td><td>Adiciona o nome digitado</td></tr>
+        <tr><td><kbd>Backspace</kbd></td><td>Com o campo vazio, remove o último nome</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>Com o campo vazio, sorteia as pedras</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Volta à conferência</td></tr>
       </tbody>
     </table>
   </dialog>

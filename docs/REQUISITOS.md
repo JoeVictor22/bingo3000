@@ -103,6 +103,7 @@ O Bingo 3000 substitui o globo físico de bingo. Quem conduz o jogo (o "locutor"
 | RF-36 | Resultado da conferência. | Se todos os números conferidos saíram, aparece "Tudo certo!" em destaque e **Confirmar bingo** (Enter com o campo vazio) fica como ação principal. Se algum não saiu, os faltantes aparecem em vermelho e **Alarme falso** (Esc) vira a ação principal. Confirmar mesmo com faltantes (ex.: prêmio de linha) continua possível, mas pede uma confirmação extra. Confirmar sem digitar nenhum número também é permitido, para conferência manual. | ✅ |
 | RF-37 | **Pop-up de BINGO só depois de confirmar.** | O pop-up de celebração ("BINGO!" animado) abre apenas após a confirmação do RF-36 e oferece **Enter** encerrar o jogo e **C** continuar sorteando. Alarme falso fecha a conferência e volta ao jogo sem celebração (o automático continua pausado). | ✅ |
 | RF-38 | Conferência registrada no histórico. | O evento de bingo também guarda os números conferidos e os faltantes. "Ver cartela" no histórico mostra essa conferência. | ✅ |
+| RF-39 | **Desempate** quando mais de uma pessoa faz bingo. | A janela "Conferir cartela" tem o botão **Desempate** (tecla **D**). O locutor informa os nomes de quem empatou (de 2 pessoas até a quantidade de pedras do jogo; nomes repetidos são recusados com aviso) e o app sorteia **uma pedra para cada**, de 1 a N (N = pedras do jogo), revelando uma por vez. **A maior pedra vence**, e o vencedor aparece em destaque. As pedras não se repetem entre as pessoas, então não há novo empate; números já chamados no jogo também podem sair. O desempate é à parte: **não marca a cartela e não entra na ordem do sorteio**. Ao confirmar o bingo (ou marcar alarme falso), o último desempate sorteado na conferência é **salvo no histórico** com a pedra de cada pessoa: o vencedor aparece no pop-up BINGO!, na lista de jogos e em "Ver cartela". Ao fechar, volta para a conferência, que segue normalmente (RF-36). Se for reaberto na mesma conferência, mostra o resultado já sorteado; "Novo desempate" começa outro. | ✅ |
 
 ### 3.5 Persistência e histórico
 
@@ -167,7 +168,8 @@ O Bingo 3000 substitui o globo físico de bingo. Quem conduz o jogo (o "locutor"
 
 Regras: atalhos são ignorados enquanto se digita em um campo e quando há Ctrl/Alt/Cmd pressionado. Com uma janela aberta, só valem as teclas da própria janela.
 
-Teclas na janela **Conferir cartela** *(v1.1)*: números + `Enter`/`Espaço`/`,` adicionam; `Backspace` com o campo vazio remove o último; `Enter` com o campo vazio confirma o bingo; `Esc` é alarme falso.
+Teclas na janela **Conferir cartela** *(v1.1)*: números + `Enter`/`Espaço`/`,` adicionam; `Backspace` com o campo vazio remove o último; `Enter` com o campo vazio confirma o bingo; `D` abre o desempate; `Esc` é alarme falso.
+Teclas na janela **Desempate**: `Enter`/`,` adicionam o nome; `Backspace` com o campo vazio remove o último; `Enter` com o campo vazio sorteia; `Esc` volta à conferência.
 Teclas no pop-up **BINGO!** *(v1.1)*: `Enter` encerra o jogo; `C` continua sorteando.
 
 ## 4. Modelo de dados (localStorage)
@@ -189,6 +191,7 @@ Teclas no pop-up **BINGO!** *(v1.1)*: `Enter` encerra o jogo; `C` continua sorte
   "drawnAt": [1766340000000, 1766340005000, 1766340010000],
   "bingos":  [{ "atBall": 3, "lastNumber": 61, "outcome": "confirmed", "at": 1766340012000,
                "checked": [42, 7, 61], "missing": [] }],   // v1.1: conferência (opcionais; ausentes em jogos da v1.0)
+                                            // "tiebreak" (opcional, RF-39): [{ "name": "Ana", "number": 62 }, ...]; a maior pedra venceu
   "status": "finished",                   // playing | finished | interrupted
   "startedAt": 1766339990000,
   "endedAt": 1766340013000

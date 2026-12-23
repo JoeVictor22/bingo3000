@@ -12,6 +12,7 @@ Sem servidor, sem build, sem dependências: é só abrir o `index.html`.
 - **Cartela inteira na tela.** Cada número tem a sua cor (a cartela percorre o arco-íris). O número recém-chamado pisca, e os anteriores vão apagando aos poucos. Com 75 pedras, as linhas são B-I-N-G-O.
 - **Faixa de anteriores.** Os 10 últimos números ficam numa faixa em cima (ou embaixo, tecla **L**) da cartela, e o anterior mais recente aparece maior, para quem perdeu a última chamada.
 - **Conferência do BINGO.** Alguém gritou bingo? **B** pausa o automático e abre a conferência: digite os números da cartela do jogador e o app mostra quais saíram (✓) e quais não saíram (✗). Depois é só confirmar (com festa) ou marcar alarme falso.
+- **Desempate.** Mais de uma pessoa fez bingo? Na conferência, **D** abre o desempate: digite os nomes, e o app sorteia uma pedra para cada. A maior vence, sem mexer na cartela do jogo, e o resultado fica no histórico.
 - **Tutorial "Como ganhar".** Tecla **G**: mostra para os jogadores as formas de ganhar (horizontal, vertical, diagonal e cartela cheia) e lembra que a casa livre do centro já vale como marcada.
 - **Tema noturno e tema claro.** **T** alterna. O claro tem fundo branco e cores com contraste alto, pensado para projetor.
 - **Sons, voz e música.** Bipe a cada número, fanfarra no BINGO, "ka-ching" ao confirmar, plateia triste no alarme falso (**S** liga/desliga), voz que anuncia o número (**V**) e música de fundo durante o jogo (**M**). Todo o áudio é original, gerado no navegador.
@@ -26,6 +27,7 @@ Sem servidor, sem build, sem dependências: é só abrir o `index.html`.
 5. **Alguém gritou BINGO?** Aperte **B**. O automático pausa e abre a conferência:
    - digite os números da cartela do jogador separados por Espaço, vírgula ou Enter (ou clique neles na cartela da janela);
    - todos com ✓? Aparece "Tudo certo!" e **Enter** confirma. Algum com ✗? **Esc** marca alarme falso;
+   - mais de uma pessoa fez bingo? **D** abre o desempate: digite os nomes e a maior pedra vence;
    - depois de confirmar: **Enter** encerra o jogo, ou **C** continua sorteando para o próximo prêmio.
 6. **Novo jogo:** **N**. O jogo anterior vai para o histórico (**H**).
 
@@ -53,7 +55,8 @@ Dúvida sobre uma tecla? Aperte **?** dentro do app.
 | `?` | Ajuda com todos os atalhos |
 | `Esc` | Fecha a janela aberta |
 
-Na janela **Conferir cartela**: números + `Enter`/`Espaço`/`,` adicionam; `Backspace` com o campo vazio remove o último; `Enter` com o campo vazio confirma; `Esc` é alarme falso.
+Na janela **Conferir cartela**: números + `Enter`/`Espaço`/`,` adicionam; `Backspace` com o campo vazio remove o último; `Enter` com o campo vazio confirma; `D` abre o desempate; `Esc` é alarme falso.
+Na janela **Desempate**: `Enter`/`,` adicionam o nome; `Backspace` com o campo vazio remove o último; `Enter` com o campo vazio sorteia; `Esc` volta à conferência.
 No pop-up **BINGO!**: `Enter` encerra o jogo; `C` continua sorteando.
 
 ## Rodar localmente
@@ -75,7 +78,7 @@ node --check js/app.js
 
 | Arquivo | O que tem |
 |---|---|
-| `index.html` | Marcação: configuração, jogo e janelas (conferência, BINGO, histórico, tutorial, ajuda) |
+| `index.html` | Marcação: configuração, jogo e janelas (conferência, desempate, BINGO, histórico, tutorial, ajuda) |
 | `css/style.css` | Todo o visual, incluindo os dois temas |
 | `js/game.js` | Regras do jogo (lógica pura, testada) |
 | `js/storage.js` | Persistência em `localStorage` |

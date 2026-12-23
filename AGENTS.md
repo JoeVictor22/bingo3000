@@ -19,7 +19,7 @@ Não há `npm install`: o `package.json` só existe para os scripts.
 ## Mapa do código
 
 ```
-index.html            Marcação: tela de configuração, tela de jogo e <dialog>s (conferência, bingo, histórico, tutorial, ajuda, confirmação)
+index.html            Marcação: tela de configuração, tela de jogo e <dialog>s (conferência, desempate, bingo, histórico, tutorial, ajuda, confirmação)
 css/style.css         Todo o visual. Cores dos números = hsl(var(--h) ...), idade do sorteio = var(--age)
 js/game.js            REGRAS do jogo. Lógica pura, sem DOM. Exporta window.BingoGame / module.exports
 js/storage.js         PERSISTÊNCIA em localStorage (prefixo "bingo3000:"). Exporta window.BingoStorage / module.exports
@@ -53,6 +53,7 @@ Ordem de carregamento em `index.html`: `game.js` → `storage.js` → `sounds.js
 - **Automático:** `setTimeout` para o próximo sorteio, mais `requestAnimationFrame` só para desenhar a barra de progresso. Pausar guarda `remainingMs`; retomar reagenda com ele.
 - **Diálogos:** `<dialog>` nativo com `openDialog(dlg)`, que devolve uma Promise com o `returnValue`. Com um diálogo aberto, o `keydown` global ignora tudo e faz `preventDefault` no Espaço, para ninguém confirmar um bingo sem querer.
 - **BINGO:** `bingo()` abre `#dlg-check` (conferência, números em `checkNums`); ao fechar, `confirmBingo` grava `callBingo(..., check)` e abre `#dlg-bingo`, ou `falseAlarm` grava o alarme falso.
+- **Desempate:** `openTie()` abre `#dlg-tie` por cima da conferência. O estado fica em `tie`, zerado a cada `bingo()`; nunca toca em `game.drawn`. O último resultado (`lastTie`) é gravado em `bingos[].tiebreak` por `callBingo`.
 - **Tema e faixa:** `settings.theme` vira `data-theme` no `<html>` (o script no `<head>` aplica antes de desenhar); `settings.stripPosition` vira `data-strip` em `#stage`. No tema claro, cada número leva `--ink` (de `G.inkLightness`) para o CSS usar cores com contraste garantido.
 - **Encerrar um jogo:** `endGame(status)` chama `finishGame`, depois `store.archive` (só se tiver pedras) e `store.clearCurrent`.
 
@@ -64,6 +65,7 @@ Ordem de carregamento em `index.html`: `game.js` → `storage.js` → `sounds.js
    - Enter para começar e Espaço algumas vezes: o número aparece grande, a célula pisca e as anteriores vão apagando;
    - `-` até 1 s, `A` para ligar o automático, `P` para pausar: a contagem para;
    - `B` abre "Conferir cartela" (com o som de fanfarra); digitar números sorteados e um não sorteado mostra ✓/✗; Espaço com o campo vazio **não** fecha nada; Enter pede confirmação extra por causa do faltante; confirmar abre o pop-up BINGO! e Enter encerra o jogo;
+   - na conferência, `D` abre o desempate: com dois nomes (um com espaço), `Enter` com o campo vazio sorteia uma pedra para cada e destaca a maior; `Esc` volta à conferência e a cartela do jogo não muda; após confirmar, o vencedor aparece no pop-up e no histórico;
    - `B` de novo num jogo novo e `Esc`: alarme falso, sem pop-up;
    - `T` troca o tema e `L` move a faixa de anteriores; o anterior mais recente aparece maior;
    - `G` abre o tutorial "Como ganhar";

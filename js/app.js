@@ -29,6 +29,10 @@
     dlgCheck: $('dlg-check'), checkInfo: $('check-info'), checkInput: $('check-input'), checkError: $('check-error'),
     checkList: $('check-list'), checkStatus: $('check-status'), checkBoard: $('check-board'),
     checkFalse: $('check-false'), checkConfirm: $('check-confirm'),
+    checkTie: $('check-tie'),
+    dlgTie: $('dlg-tie'), tieInfo: $('tie-info'), tieField: $('tie-field'), tieInput: $('tie-input'),
+    tieError: $('tie-error'), tieList: $('tie-list'), tieStatus: $('tie-status'),
+    tieAgain: $('tie-again'), tieClose: $('tie-close'), tieDraw: $('tie-draw'),
     dlgBingo: $('dlg-bingo'), bingoInfo: $('bingo-info'),
     bingoEnd: $('bingo-end'), bingoContinue: $('bingo-continue'), histBingos: $('hist-bingos'),
     dlgHistory: $('dlg-history'), histList: $('hist-list'), histEmpty: $('hist-empty'),
@@ -442,6 +446,8 @@
     if (auto.mode === 'running') pauseAuto();
     var n = G.lastNumber(game);
     checkNums = [];
+    tie = newTie();
+    lastTie = null;
     el.checkInfo.textContent = 'Pedra nº ' + game.drawn.length + ' · última: ' + label(n, game.totalBalls);
     el.checkInput.value = '';
     el.checkError.textContent = '';
@@ -518,7 +524,8 @@
     var empty = el.checkInput.value.trim() === '';
     if (k === 'Enter' || k === ' ' || k === ',') {
       e.preventDefault();
-      if (empty) { if (k === 'Enter') tryConfirmCheck(); return; }
+      // Enter segurado (ex.: ao voltar do desempate) não confirma o bingo.
+      if (empty) { if (k === 'Enter' && !e.repeat) tryConfirmCheck(); return; }
       addCheckText(el.checkInput.value);
       el.checkInput.value = '';
     } else if (k === 'Backspace' && empty && checkNums.length) {
@@ -550,13 +557,167 @@
   el.checkConfirm.addEventListener('click', tryConfirmCheck);
   el.checkFalse.addEventListener('click', function () { el.dlgCheck.close('false'); });
 
+  // ------------------------------------------------------------------ desempate (RF-39)
+
+  /** Desempate da conferência aberta; não altera as pedras do jogo. shown = pedras já reveladas. */
+  function newTie() { return { names: [], results: null, shown: 0, timer: 0 }; }
+  var tie = newTie();
+  /** Último desempate sorteado nesta conferência: é gravado com o bingo ou alarme falso. */
+  var lastTie = null;
+
+  function tieWinnerText(results, total) {
+    var w = G.tiebreakWinner(results);
+    return '🏆 ' + w.name + ' venceu o desempate com a pedra ' + label(w.number, total);
+  }
+
+  function openTie() {
+    if (el.dlgTie.open) return;
+    // Fechou no meio da revelação? O resultado já estava sorteado: aparece inteiro ao reabrir.
+    clearTimeout(tie.timer);
+    if (tie.results) tie.shown = tie.results.length;
+    el.tieInfo.textContent = 'Pedras de 1 a ' + game.totalBalls + ' · a maior vence';
+    el.tieInput.value = '';
+    el.tieError.textContent = '';
+    renderTie();
+    openDialog(el.dlgTie);
+    (tie.results ? el.tieClose : el.tieInput).focus();
+  }
+
+  el.dlgTie.addEventListener('close', function () {
+    if (el.dlgTie.open) return; // `close` é assíncrono: a janela pode já ter sido reaberta
+    clearTimeout(tie.timer);
+    el.checkInput.focus();
+  });
+
+  function renderTie() {
+    var total = game.totalBalls;
+    var finished = !!tie.results && tie.shown >= tie.results.length;
+    var winner = finished ? G.tiebreakWinner(tie.results) : null;
+    el.tieList.innerHTML = '';
+    tie.names.forEach(function (name, i) {
+      var li = document.createElement('li');
+      var who = document.createElement('strong');
+      who.textContent = name; // texto digitado: nunca via innerHTML
+      li.appendChild(who);
+      if (!tie.results) {
+        var rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'rm';
+        rm.dataset.rm = i;
+        rm.textContent = '✕';
+        rm.setAttribute('aria-label', 'Remover ' + name);
+        li.appendChild(rm);
+      } else {
+        var ball = document.createElement('span');
+        var shown = i < tie.shown;
+        ball.className = 'chip' + (shown ? '' : ' waiting');
+        if (shown) {
+          var n = tie.results[i].number;
+          ball.setAttribute('style', colorStyle(G.hueFor(n, total)) + ';--age:0');
+          ball.textContent = label(n, total);
+          if (i === tie.shown - 1 && !finished) ball.classList.add('pop');
+        } else ball.textContent = '?';
+        li.appendChild(ball);
+        if (winner === tie.results[i]) li.className = 'winner';
+      }
+      el.tieList.appendChild(li);
+    });
+    el.tieStatus.className = 'check-status' + (finished ? ' all' : '');
+    el.tieStatus.textContent = finished
+      ? '🏆 ' + winner.name + ' venceu com a pedra ' + label(winner.number, total) + '!'
+      : tie.results ? 'Sorteando…'
+        : tie.names.length < 2 ? 'Adicione pelo menos 2 pessoas.' : tie.names.length + ' pessoas no desempate.';
+    el.tieField.hidden = !!tie.results;
+    el.tieDraw.hidden = !!tie.results;
+    el.tieDraw.disabled = tie.names.length < 2;
+    el.tieAgain.hidden = !finished;
+    el.tieClose.classList.toggle('primary', finished);
+  }
+
+  function addTieNames(text) {
+    var r = G.mergeNames(tie.names, text, game.totalBalls);
+    tie.names = r.names;
+    var msgs = [];
+    if (r.repeated.length) msgs.push('Já na lista: ' + r.repeated.join(', ') + ' (use um sobrenome ou apelido para diferenciar).');
+    if (r.overflow.length) msgs.push('Máximo de ' + game.totalBalls + ' pessoas (uma pedra para cada).');
+    el.tieError.textContent = msgs.join(' ');
+    renderTie();
+  }
+
+  function drawTie() {
+    if (tie.results) return;
+    // Um nome digitado e ainda não adicionado também entra no sorteio.
+    if (el.tieInput.value.trim()) {
+      addTieNames(el.tieInput.value);
+      el.tieInput.value = '';
+      if (el.tieError.textContent) { el.tieInput.focus(); return; }
+    }
+    var results = G.drawTiebreak(tie.names, game.totalBalls);
+    if (!results) { el.tieError.textContent = 'Adicione pelo menos 2 pessoas para desempatar.'; el.tieInput.focus(); return; }
+    el.tieError.textContent = '';
+    tie.results = results;
+    lastTie = results;
+    tie.shown = 0;
+    renderTie();
+    el.tieClose.focus();
+    // Revela uma pedra por vez; com muita gente, acelera para não passar de ~10 s.
+    var step = Math.min(1100, 10000 / results.length);
+    function reveal() {
+      tie.shown++;
+      renderTie();
+      sound('beep');
+      if (tie.shown < results.length) { tie.timer = setTimeout(reveal, step); return; }
+      var w = G.tiebreakWinner(results);
+      sound('tada');
+      speak(w.name + ' venceu o desempate com a pedra ' + label(w.number, game.totalBalls).replace(' ', ', '));
+    }
+    tie.timer = setTimeout(reveal, step);
+  }
+
+  el.tieInput.addEventListener('keydown', function (e) {
+    if (e.isComposing) return;
+    var text = el.tieInput.value;
+    var empty = text.trim() === '';
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      if (!empty) { addTieNames(text); el.tieInput.value = ''; }
+      else if (e.key === 'Enter' && !e.repeat) drawTie();
+    } else if (e.key === 'Backspace' && text === '' && !e.repeat && tie.names.length) {
+      e.preventDefault();
+      tie.names.pop();
+      el.tieError.textContent = '';
+      renderTie();
+    }
+  });
+  el.tieList.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-rm]');
+    if (!b) return;
+    tie.names.splice(Number(b.dataset.rm), 1);
+    el.tieError.textContent = '';
+    renderTie();
+    el.tieInput.focus();
+  });
+  el.tieDraw.addEventListener('click', drawTie);
+  el.tieAgain.addEventListener('click', function () {
+    tie = newTie();
+    renderTie();
+    el.tieInput.focus();
+  });
+  el.checkTie.addEventListener('click', openTie);
+  el.dlgCheck.addEventListener('keydown', function (e) {
+    if (e.key.toLowerCase() !== 'd' || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (!e.repeat) openTie();
+  });
+
   function confirmBingo(result) {
-    G.callBingo(game, 'confirmed', null, result);
+    G.callBingo(game, 'confirmed', null, result, lastTie);
     persistGame();
     sound('money');
     var n = G.lastNumber(game);
     el.bingoInfo.textContent = 'Na pedra nº ' + game.drawn.length + ' (última: ' + label(n, game.totalBalls) + ')' +
-      (result.checked.length ? ' · ' + result.checked.length + ' números conferidos.' : '.');
+      (result.checked.length ? ' · ' + result.checked.length + ' números conferidos.' : '.') +
+      (lastTie ? ' ' + tieWinnerText(lastTie, game.totalBalls) + '.' : '');
     render();
     openDialog(el.dlgBingo).then(function (choice) {
       if (choice === 'end') {
@@ -570,7 +731,7 @@
   }
 
   function falseAlarm(result) {
-    G.callBingo(game, 'false', null, result);
+    G.callBingo(game, 'false', null, result, lastTie);
     persistGame();
     sound('sad');
     toast('Alarme falso registrado.' + (auto.mode === 'paused' ? ' P para retomar.' : ''));
@@ -708,8 +869,8 @@
   Array.prototype.forEach.call(document.querySelectorAll('dialog'), function (dlg) {
     dlg.addEventListener('click', function (e) {
       if (e.target.closest('[data-close]')) { dlg.close(); return; }
-      // Bingo e conferência não fecham com clique fora: seria um alarme falso por acidente.
-      if (e.target !== dlg || dlg === el.dlgBingo || dlg === el.dlgCheck) return;
+      // Bingo, conferência e desempate não fecham com clique fora: seria um alarme falso por acidente.
+      if (e.target !== dlg || dlg === el.dlgBingo || dlg === el.dlgCheck || dlg === el.dlgTie) return;
       var r = dlg.getBoundingClientRect(); // clique no fundo escuro (fora da caixa)
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
     });
@@ -749,6 +910,13 @@
           '<button type="button" data-view>Ver cartela</button>' +
           '<button type="button" data-del aria-label="Excluir">Excluir</button>' +
         '</div>';
+      // Vencedor(es) de desempate já na lista, sem precisar abrir a cartela.
+      g.bingos.forEach(function (b) {
+        if (b.outcome !== 'confirmed' || !Array.isArray(b.tiebreak) || !b.tiebreak.length) return;
+        var w = document.createElement('div');
+        w.textContent = tieWinnerText(b.tiebreak, g.totalBalls);
+        li.querySelector('.hist-meta').appendChild(w);
+      });
       li.querySelector('[data-view]').addEventListener('click', function () { showHistoryDetail(g); });
       li.querySelector('[data-del]').addEventListener('click', function () {
         store.removeFromHistory(g.id);
@@ -757,6 +925,31 @@
       });
       el.histList.appendChild(li);
     });
+  }
+
+  /** Bloco do desempate (RF-39) de um bingo no histórico. Nomes são texto digitado: só textContent. */
+  function historyTie(results, total) {
+    var winner = G.tiebreakWinner(results);
+    var box = document.createElement('div');
+    box.className = 'hist-tie';
+    var title = document.createElement('strong');
+    title.textContent = tieWinnerText(results, total);
+    box.appendChild(title);
+    var list = document.createElement('div');
+    list.className = 'hist-check';
+    results.slice().sort(function (a, b) { return b.number - a.number; }).forEach(function (r) {
+      var item = document.createElement('span');
+      item.className = 'hist-tie-item' + (r === winner ? ' winner' : '');
+      item.appendChild(document.createTextNode(r.name + ' '));
+      var ball = document.createElement('span');
+      ball.className = 'chip mini';
+      ball.setAttribute('style', colorStyle(G.hueFor(r.number, total)) + ';--age:0');
+      ball.textContent = label(r.number, total);
+      item.appendChild(ball);
+      list.appendChild(item);
+    });
+    box.appendChild(list);
+    return box;
   }
 
   function showHistoryDetail(g) {
@@ -785,6 +978,12 @@
         (b.checked.length ? b.checked.length + ' conferidos' + (b.missing && b.missing.length ? ', ' + b.missing.length + ' faltando' : '') : 'sem números conferidos') +
         (nums ? '<div class="hist-check">' + nums + '</div>' : '') + '</li>';
     }).join('');
+
+    g.bingos.forEach(function (b, i) {
+      if (Array.isArray(b.tiebreak) && b.tiebreak.length) {
+        el.histBingos.children[i].appendChild(historyTie(b.tiebreak, g.totalBalls));
+      }
+    });
 
     var cells = buildBoard(el.histBoard, g.totalBalls);
     var order = {};
@@ -914,8 +1113,9 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     // Com um diálogo aberto, Espaço nunca deve "clicar" no botão focado por reflexo.
+    // No campo de nomes do desempate ele é digitação normal ("Maria Silva").
     if (anyDialogOpen()) {
-      if (e.key === ' ') e.preventDefault();
+      if (e.key === ' ' && e.target !== el.tieInput) e.preventDefault();
       return;
     }
 

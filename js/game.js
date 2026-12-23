@@ -110,8 +110,9 @@
   /**
    * Registra um pedido de bingo. outcome: 'confirmed' ou 'false' (alarme falso).
    * `check` (opcional) é o resultado de checkNumbers: guarda os números conferidos e os faltantes.
+   * `tiebreak` (opcional) é o resultado de drawTiebreak: guarda a pedra de cada pessoa (RF-39).
    */
-  function callBingo(game, outcome, now, check) {
+  function callBingo(game, outcome, now, check, tiebreak) {
     var ev = {
       atBall: game.drawn.length,
       lastNumber: lastNumber(game),
@@ -121,6 +122,9 @@
     if (check) {
       ev.checked = check.checked.slice();
       ev.missing = check.missing.slice();
+    }
+    if (tiebreak) {
+      ev.tiebreak = tiebreak.map(function (r) { return { name: r.name, number: r.number }; });
     }
     game.bingos.push(ev);
     return ev;
@@ -161,6 +165,47 @@
     var ok = [], missing = [];
     numbers.forEach(function (n) { (drawn[n] ? ok : missing).push(n); });
     return { checked: numbers.slice(), ok: ok, missing: missing, allDrawn: missing.length === 0 };
+  }
+
+  // ---- desempate (RF-39): sorteio à parte, que nunca altera as pedras do jogo ----
+
+  var TIE_NAME_MAX = 40;
+
+  /**
+   * Junta nomes digitados (separados por vírgula, ponto e vírgula ou quebra de linha) à lista de
+   * empatados. Ignora repetidos (sem diferenciar maiúsculas) e o que passar de `max` pessoas,
+   * já que cada uma precisa de uma pedra diferente.
+   */
+  function mergeNames(list, text, max) {
+    var out = list.slice(), repeated = [], overflow = [];
+    var seen = {};
+    out.forEach(function (n) { seen['$' + n.toLowerCase()] = true; });
+    String(text == null ? '' : text).split(/[,;\r\n]+/).forEach(function (raw) {
+      var name = raw.replace(/\s+/g, ' ').trim().slice(0, TIE_NAME_MAX).trim();
+      if (!name) return;
+      var key = '$' + name.toLowerCase();
+      if (seen[key]) repeated.push(name);
+      else if (out.length >= max) overflow.push(name);
+      else { seen[key] = true; out.push(name); }
+    });
+    return { names: out, repeated: repeated, overflow: overflow };
+  }
+
+  /**
+   * Sorteia uma pedra de 1 a `total` para cada pessoa, sem repetir (logo, nunca há novo empate).
+   * Retorna [{ name, number }] na ordem dos nomes, ou null se não houver de 2 a `total` pessoas.
+   */
+  function drawTiebreak(names, total, rng) {
+    if (names.length < 2 || names.length > total) return null;
+    var rest = range(1, total, 1);
+    return names.map(function (name) {
+      return { name: name, number: rest.splice((rng || defaultRng)(rest.length), 1)[0] };
+    });
+  }
+
+  /** Quem tirou a maior pedra. */
+  function tiebreakWinner(results) {
+    return results.reduce(function (best, r) { return r.number > best.number ? r : best; });
   }
 
   /** Quantos sorteios um número continua "recente" (cor viva que vai apagando). */
@@ -326,6 +371,9 @@
     parseNumbers: parseNumbers,
     checkNumbers: checkNumbers,
     mergeNumbers: mergeNumbers,
+    mergeNames: mergeNames,
+    drawTiebreak: drawTiebreak,
+    tiebreakWinner: tiebreakWinner,
     RECENT_WINDOW: RECENT_WINDOW,
     cellState: cellState,
     hslToRgb: hslToRgb,
