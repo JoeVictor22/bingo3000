@@ -249,6 +249,44 @@ test('tema claro: todas as combinações de cor têm contraste >= 4,5:1 (projeto
   }
 });
 
+test('desempate: nomes são separados, limpos, sem repetir e limitados', function () {
+  var r = G.mergeNames(['Ana'], ' Maria  Silva, ana;João\n,', 75);
+  assert.deepStrictEqual(r, { names: ['Ana', 'Maria Silva', 'João'], repeated: ['ana'], overflow: [] });
+  assert.deepStrictEqual(G.mergeNames(['A', 'B'], 'C, D', 3), { names: ['A', 'B', 'C'], repeated: [], overflow: ['D'] });
+  assert.deepStrictEqual(G.mergeNames([], 'constructor', 5).names, ['constructor']);
+});
+
+test('desempate: uma pedra diferente por pessoa, de 1 ao total', function () {
+  var names = [];
+  for (var i = 0; i < 75; i++) names.push('P' + i);
+  var r = G.drawTiebreak(names, 75);
+  assert.deepStrictEqual(r.map(function (x) { return x.name; }), names);
+  var nums = r.map(function (x) { return x.number; }).sort(function (a, b) { return a - b; });
+  nums.forEach(function (n, i) { assert.strictEqual(n, i + 1); });
+});
+
+test('desempate: maior pedra vence; exige de 2 pessoas até o total', function () {
+  var picks = [10, 60, 4];
+  var r = G.drawTiebreak(['Ana', 'Bia', 'Caio'], 75, function () { return picks.shift(); });
+  assert.deepStrictEqual(r, [{ name: 'Ana', number: 11 }, { name: 'Bia', number: 62 }, { name: 'Caio', number: 5 }]);
+  assert.strictEqual(G.tiebreakWinner(r).name, 'Bia');
+  assert.strictEqual(G.drawTiebreak(['Ana'], 75), null);
+  assert.strictEqual(G.drawTiebreak(['a', 'b', 'c'], 2), null);
+});
+
+test('desempate: fica guardado no bingo, sem mexer nas pedras do jogo', function () {
+  var g = G.createGame({ totalBalls: 75, intervalSec: 5 });
+  G.drawNext(g, firstRng);
+  var r = [{ name: 'Ana', number: 11 }, { name: 'Bia', number: 62 }];
+  var ev = G.callBingo(g, 'confirmed', 1, G.checkNumbers(g, [1]), r);
+  assert.deepStrictEqual(ev.tiebreak, r);
+  assert.deepStrictEqual(g.drawn, [1]);
+  assert.ok(!('tiebreak' in G.callBingo(g, 'false', 2)));
+  var st = S.create(S.memoryBackend(), G.isValidGame);
+  st.archive(G.finishGame(g, 'finished'));
+  assert.deepStrictEqual(st.loadHistory()[0].bingos[0].tiebreak, r);
+});
+
 console.log('storage.js');
 
 function newStore() {
